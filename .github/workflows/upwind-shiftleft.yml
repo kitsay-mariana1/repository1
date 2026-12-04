@@ -1,0 +1,53 @@
+name: upwind-shiftleft
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-scan-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      IMAGE: ${{ vars.REGISTRY }}/up16611-test:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USER }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Build and push
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Upwind image scan
+        uses: upwindsecurity/shiftleft-create-image-scan-event-action@main
+        with:
+          upwind_client_id: ${{ secrets.UPWIND_CLIENT_ID }}
+          upwind_client_secret: ${{ secrets.UPWIND_CLIENT_SECRET }}
+          upwind_uri: upwind.dev
+          docker_image: ${{ env.IMAGE }}
+          pull_image: false
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          repo_name: ${{ github.repository }}
+          pr_number: ${{ github.event.pull_request.number }}
+          pr_id: ${{ github.event.pull_request.number }}
+          pr_link: ${{ github.event.pull_request.html_url }}
+          main_branch: ${{ github.event.pull_request.base.ref }}
+          add_comment: ${{ github.event_name == 'pull_request' }}
+
+      - name: Upwind image publish
+        uses: upwindsecurity/shiftleft-create-image-publish-event-action@main
+        with:
+          upwind_client_id: ${{ secrets.UPWIND_CLIENT_ID }}
+          upwind_client_secret: ${{ secrets.UPWIND_CLIENT_SECRET }}
+          upwind_uri: upwind.dev
+          docker_image: ${{ env.IMAGE }}
+          pull_image: false
