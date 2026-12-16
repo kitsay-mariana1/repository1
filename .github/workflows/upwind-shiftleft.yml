@@ -1,0 +1,58 @@
+name: upwind-shiftleft
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-scan-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      IMAGE: 669892003200.dkr.ecr.us-east-1.amazonaws.com/up16611-test:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Upwind image scan
+        continue-on-error: true
+        uses: upwindsecurity/shiftleft-create-image-scan-event-action@main
+        with:
+          upwind_client_id: ${{ secrets.UPWIND_CLIENT_ID }}
+          upwind_client_secret: ${{ secrets.UPWIND_CLIENT_SECRET }}
+          upwind_uri: upwind.dev
+          docker_image: ${{ env.IMAGE }}
+          pull_image: false
+          result_wait_seconds: 600
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          repo_name: ${{ github.repository }}
+          pr_number: ${{ github.event.pull_request.number }}
+          pr_id: ${{ github.event.pull_request.number }}
+          pr_link: ${{ github.event.pull_request.html_url }}
+          main_branch: ${{ github.event.pull_request.base.ref }}
+          add_comment: ${{ github.event_name == 'pull_request' }}
+
+      - name: Upwind image publish
+        uses: upwindsecurity/shiftleft-create-image-publish-event-action@main
+        with:
+          upwind_client_id: ${{ secrets.UPWIND_CLIENT_ID }}
+          upwind_client_secret: ${{ secrets.UPWIND_CLIENT_SECRET }}
+          upwind_uri: upwind.dev
+          docker_image: ${{ env.IMAGE }}
+          pull_image: false
